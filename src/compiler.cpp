@@ -69,11 +69,12 @@ int main(int argc, char *argv[]) {
         }
     }
 
-    size_t table_rows = ceil(sqrt(max_delay + 1));
+    size_t table_rows = 1 << (int)ceil(sqrt(max_delay + 1));
 
     printf("#include <stdint.h>\n");
     printf("#include <stddef.h>\n");
     printf("#include <string.h>\n");
+    printf("#include <stdbool.h>\n");
     printf("\n");
     printf("#define NUM_INPUTS %u\n", n->num_inputs());
     printf("#define NUM_OUTPUTS %u\n", n->num_outputs());
@@ -89,28 +90,31 @@ int main(int argc, char *argv[]) {
     printf("void run(size_t timesteps) {\n");
     printf("\tfor (size_t step = 0; step < timesteps; step++) {\n");
     printf("\t\tsize_t internal_ts = (timestep + step) %% %zu;\n", table_rows);
+    printf("\t\tbool fired;\n");
     printf("\n");
     for (Node *node : n->sorted_node_vector) {
         int16_t neuron_threshold = node->get("Threshold");
         printf("\t\t// Neuron %u\n", node->id);
-        printf("\t\tif (charge_table[internal_ts][%zu] >= %hu) {\n",
-               (size_t)node->id, neuron_threshold);
+        // printf("\t\tif (charge_table[internal_ts][%zu] >= %hu) {\n",
+        //        (size_t)node->id, neuron_threshold);
         // Neuron fires
+        printf("\t\tfired = charge_table[internal_ts][%zu] >= %hu;\n",
+               (size_t)node->id, neuron_threshold);
         if (node->is_output()) {
-            printf("\t\t\tfire_count[%zu]++;\n", (size_t)node->output_id);
+            printf("\t\tfire_count[%zu] += fired;\n", (size_t)node->output_id);
         }
         if (node->is_output() && node->outgoing.size() > 0) {
             printf("\n");
         }
         if (node->outgoing.size() > 0) {
             for (Edge *edge : node->outgoing) {
-                printf("\t\t\tcharge_table[(internal_ts + %hu) %% %zu][%u] += "
-                       "%hd;\n",
+                printf("\t\tcharge_table[(internal_ts + %hu) %% %zu][%u] += "
+                       "fired ? %hd : 0;\n",
                        (uint16_t)edge->get("Delay"), table_rows, edge->to->id,
                        (int16_t)edge->get("Weight"));
             }
         }
-        printf("\t\t}\n");
+        // printf("\t\t}\n");
     }
     printf("\n");
     printf(
